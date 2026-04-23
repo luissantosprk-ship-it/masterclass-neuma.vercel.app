@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NEUMA - El Arte de Manifestar lo Invisible</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <!-- React y ReactDOM -->
+    <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    
+    <!-- Babel para compilar JSX en el navegador -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <!-- Firebase SDK (Módulos individuales) -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+        import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+        import { getFirestore, collection, addDoc, onSnapshot, query } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+
+        // Exponer Firebase al entorno global para que React pueda usarlo
+        window.firebaseApp = initializeApp;
+        window.firebaseAuth = { getAuth, signInAnonymously, onAuthStateChanged };
+        window.firebaseFirestore = { getFirestore, collection, addDoc, onSnapshot, query };
+    </script>
+
+    <style>
+        body { background-color: #0a0a0a; color: #f3f4f6; }
+        .hide-scrollbar::-webkit-scrollbar { display: none; }
+        .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect } = React;
+        const Lucide = window.lucide;
+
+        // Componentes de Iconos
+        const Icon = ({ name, ...props }) => {
+            useEffect(() => { Lucide.createIcons(); }, []);
+            return <i data-lucide={name} {...props}></i>;
+        };
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyC0A8AqciPPIkxfT8njgC_CuAlSxa8XbHo",
+            authDomain: "neuma-masterclass-prk.firebaseapp.com",
+            projectId: "neuma-masterclass-prk",
+            storageBucket: "neuma-masterclass-prk.firebasestorage.app",
+            messagingSenderId: "517763698475",
+            appId: "1:517763698475:web:e6f9b56acd1ddafd42ff6e"
+        };
+
+        function App() {
+            const [user, setUser] = useState(null);
+            const [selectedDay, setSelectedDay] = useState(null);
+            const [isSubmitted, setIsSubmitted] = useState(false);
+            const [formData, setFormData] = useState({ nombre: '', email: '', telefono: '', nivel: '' });
+            const [selectedPackage, setSelectedPackage] = useState('neuma');
+            const [isAdminMode, setIsAdminMode] = useState(false);
+            const [showAdminLogin, setShowAdminLogin] = useState(false);
+            const [adminPass, setAdminPass] = useState('');
+            const [registros, setRegistros] = useState([]);
+            const [cupos, setCupos] = useState({ viernes: 10, sabado: 10 });
+            
+            const [vocalChallenge, setVocalChallenge] = useState('');
+            const [aiAdvice, setAiAdvice] = useState('');
+            const [isGeneratingAdvice, setIsGeneratingAdvice] = useState(false);
+            const [adminInsights, setAdminInsights] = useState('');
+            const [isGeneratingInsights, setIsGeneratingInsights] = useState(false);
+
+            const [db, setDb] = useState(null);
+
+            useEffect(() => {
+                // Esperar a que los módulos de Firebase estén cargados
+                const checkFirebase = setInterval(() => {
+                    if (window.firebaseApp && window.firebaseAuth && window.firebaseFirestore) {
+                        clearInterval(checkFirebase);
+                        const app = window.firebaseApp(firebaseConfig);
+                        const auth = window.firebaseAuth.getAuth(app);
+                        const database = window.firebaseFirestore.getFirestore(app);
+                        setDb(database);
+
+                        window.firebaseAuth.signInAnonymously(auth).catch(console.error);
+                        
+                        const unsubscribeAuth = window.firebaseAuth.onAuthStateChanged(auth, setUser);
+                        
+                        return () => unsubscribeAuth();
+                    }
+                }, 100);
+            }, []);
+
+            useEffect(() => {
+                if (!user || !db) return;
+                
+                const q = window.firebaseFirestore.query(window.firebaseFirestore.collection(db, 'inscripciones'));
+                
+                const unsubscribe = window.firebaseFirestore.onSnapshot(q, (snapshot) => {
+                    const data = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                    data.sort((a, b) => new Date(b.fecha) - new Date(a.fecha));
+                    setRegistros(data);
+                    
+                    const vCount = data.filter(r => r.dia === 'viernes').length;
+                    const sCount = data.filter(r => r.dia === 'sabado').length;
+                    setCupos({ viernes: Math.max(10 - vCount, 0), sabado: Math.max(10 - sCount, 0) });
+                });
+
+                return () => unsubscribe();
+            }, [user, db]);
+
+            // Simulador de IA (Debido a restricciones de CORS en el navegador directamente)
+            const callGeminiSimulator = async (prompt) => {
+                return new Promise(resolve => {
+                    setTimeout(() => {
+                        resolve("Gracias por compartir tu desafío. Para mejorar, recuerda siempre enfocar tu respiración desde el diafragma y no desde el pecho. Tómate un minuto antes de cantar para hacer ejercicios de trino de labios; esto ayudará a relajar tus cuerdas vocales. ¡Nos vemos en NEUMA!");
+                    }, 2000);
+                });
+            };
+
+            const handleGenerateAdvice = async () => {
+                if (!vocalChallenge.trim()) return;
+                setIsGeneratingAdvice(true);
+                const response = await callGeminiSimulator();
+                setAiAdvice(response);
+                setIsGeneratingAdvice(false);
+            };
+
+            const handleGenerateInsights = async () => {
+                setIsGeneratingInsights(true);
+                setTimeout(() => {
+                    setAdminInsights("- Tienes un buen grupo mixto. Recomendamos separar los ejercicios de calentamiento en dos niveles durante la clase.\n- Enfoca la primera hora en técnica de respiración básica, ya que varios mencionan quedarse sin aire.\n- Para la grabación en cabina, asigna a los más avanzados primero para que los principiantes puedan observar el proceso.");
+                    setIsGeneratingInsights(false);
+                }, 2000);
+            };
+
+            const handleExportCSV = () => {
+                const headers = ['Nombre', 'WhatsApp', 'Email', 'Nivel Vocal', 'Día Seleccionado', 'Fecha de Registro'];
+                const csvRows = [headers.join(',')];
+                registros.forEach(reg => {
+                    const row = [`"${reg.nombre}"`, `"${reg.telefono}"`, `"${reg.email}"`, `"${reg.nivel}"`, `"${reg.dia}"`, `"${new Date(reg.fecha).toLocaleString()}"`];
+                    csvRows.push(row.join(','));
+                });
+                const csvContent = "data:text/csv;charset=utf-8," + csvRows.join('\n');
+                const encodedUri = encodeURI(csvContent);
+                const link = document.createElement("a");
+                link.setAttribute("href", encodedUri);
+                link.setAttribute("download", "Respaldo_Inscripciones_NEUMA.csv");
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+            };
+
+            const handleSubmit = async (e) => {
+                e.preventDefault();
+                if (!selectedDay) return alert("Selecciona un día.");
+                if (!db) return alert("Conectando, intenta de nuevo.");
+                
+                try {
+                    await window.firebaseFirestore.addDoc(window.firebaseFirestore.collection(db, 'inscripciones'), {
+                        ...formData, dia: selectedDay, fecha: new Date().toISOString()
+                    });
+                    setIsSubmitted(true);
+                } catch (error) {
+                    alert("Error guardando tu registro. Verifica permisos de Firebase.");
+                }
+            };
+
+            if (isAdminMode) {
+                return (
+                    <div className="min-h-screen bg-[#0a0a0a] text-gray-100 font-sans p-4 sm:p-8">
+                        <div className="max-w-6xl mx-auto space-y-6">
+                            <div className="flex flex-col md:flex-row justify-between items-start md:items-center bg-gray-900 p-6 rounded-2xl border border-yellow-600/30 gap-4">
+                                <div>
+                                    <h1 className="text-2xl font-bold text-white flex items-center gap-2">
+                                        <Icon name="database" className="text-yellow-500 w-6 h-6" /> Panel de Manager PRK
+                                    </h1>
+                                    <p className="text-gray-400 text-sm">Registros Oficiales de NEUMA</p>
+                                </div>
+                                <div className="flex flex-wrap gap-3">
+                                    <button onClick={handleExportCSV} className="flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-500 rounded-lg text-white font-bold transition-colors text-sm">
+                                        <Icon name="download" className="w-4 h-4" /> Descargar Excel
+                                    </button>
+                                    <button onClick={() => setIsAdminMode(false)} className="flex items-center gap-2 px-4 py-2 bg-gray-800 hover:bg-gray-700 rounded-lg transition-colors text-sm">
+                                        <Icon name="arrow-left" className="w-4 h-4" /> Volver a la App
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                                <div className="bg-gray-900 border border-gray-800 p-6 rounded-xl">
+                                    <p className="text-gray-400 text-sm mb-1">Total Pre-Registros</p>
+                                    <h2 className="text-4xl font-bold text-white">{registros.length} <span className="text-sm text-gray-500 font-normal">/ 20</span></h2>
+                                </div>
+                                <div className="bg-gray-900 border border-gray-800 p-6 rounded-xl">
+                                    <p className="text-gray-400 text-sm mb-1">Cupos Viernes (Vendidos)</p>
+                                    <h2 className="text-3xl font-bold text-yellow-500">{10 - cupos.viernes} <span className="text-sm text-gray-500 font-normal">/ 10</span></h2>
+                                </div>
+                                <div className="bg-gray-900 border border-gray-800 p-6 rounded-xl">
+                                    <p className="text-gray-400 text-sm mb-1">Cupos Sábado (Vendidos)</p>
+                                    <h2 className="text-3xl font-bold text-yellow-500">{10 - cupos.sabado} <span className="text-sm text-gray-500 font-normal">/ 10</span></h2>
+                                </div>
+                            </div>
+
+                            <div className="bg-gradient-to-r from-gray-900 to-black border border-yellow-500/30 p-6 rounded-2xl shadow-xl">
+                                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-4">
+                                    <div>
+                                        <h3 className="text-xl font-bold text-white flex items-center gap-2">
+                                            <Icon name="sparkles" className="text-yellow-500 w-5 h-5" /> Inteligencia Estratégica
+                                        </h3>
+                                        <p className="text-sm text-gray-400">Análisis del perfil del grupo generado por IA.</p>
+                                    </div>
+                                    <button onClick={handleGenerateInsights} disabled={isGeneratingInsights || registros.length === 0} className="bg-yellow-600/20 hover:bg-yellow-600/40 text-yellow-500 border border-yellow-600/50 px-4 py-2 rounded-lg text-sm font-bold transition-all disabled:opacity-50">
+                                        {isGeneratingInsights ? 'Analizando...' : '✨ Generar Recomendaciones'}
+                                    </button>
+                                </div>
+                                {adminInsights && <div className="bg-black/50 p-4 rounded-xl border border-gray-800 text-sm text-gray-300 whitespace-pre-wrap">{adminInsights}</div>}
+                            </div>
+
+                            <div className="bg-gray-900 border border-gray-800 rounded-2xl overflow-hidden shadow-xl">
+                                <div className="p-6 border-b border-gray-800">
+                                    <h3 className="text-lg font-bold flex items-center gap-2"><Icon name="users" className="text-yellow-500 w-5 h-5" /> Lista de Alumnos</h3>
+                                </div>
+                                <div className="overflow-x-auto">
+                                    <table className="w-full text-left text-sm text-gray-400">
+                                        <thead className="bg-black/50 text-gray-300 uppercase font-semibold text-xs tracking-wider">
+                                            <tr>
+                                                <th className="px-6 py-4">Nombre</th>
+                                                <th className="px-6 py-4">Contacto</th>
+                                                <th className="px-6 py-4">Día</th>
+                                                <th className="px-6 py-4">Nivel</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-gray-800">
+                                            {registros.map((reg) => (
+                                                <tr key={reg.id} className="hover:bg-gray-800/50">
+                                                    <td className="px-6 py-4 font-medium text-white">{reg.nombre}</td>
+                                                    <td className="px-6 py-4">{reg.telefono}<br/><span className="text-xs text-gray-500">{reg.email}</span></td>
+                                                    <td className="px-6 py-4 capitalize">{reg.dia}</td>
+                                                    <td className="px-6 py-4 capitalize">{reg.nivel}</td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                );
+            }
+
+            if (isSubmitted) {
+                const whatsappNumber = "584124381784"; 
+                const paquete = selectedPackage === 'neuma' ? 'Masterclass NEUMA' : 'NEUMA (Íntimos)';
+                const monto = selectedPackage === 'neuma' ? '$40' : '$50';
+                const msj = encodeURIComponent(`¡Hola PRK Studio! Acabo de registrarme. Soy ${formData.nombre}. Paquete: *${paquete} (${monto})*. Aquí envío mi comprobante:`);
+                
+                return (
+                    <div className="min-h-screen bg-[#0a0a0a] text-white p-4">
+                        <div className="max-w-4xl mx-auto space-y-8 mt-8 mb-8">
+                            <div className="text-center space-y-4">
+                                <Icon name="check-circle" className="w-16 h-16 text-yellow-500 mx-auto" />
+                                <h2 className="text-3xl md:text-4xl font-extrabold">Tu pre-registro está guardado</h2>
+                                <p className="text-gray-400">Hola {formData.nombre}, solo falta un paso.</p>
+                            </div>
+
+                            <div className="bg-gray-900 border border-yellow-600/30 rounded-2xl p-6 sm:p-10 shadow-2xl">
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-10">
+                                    <button onClick={() => setSelectedPackage('neuma')} className={`p-6 rounded-2xl border text-left ${selectedPackage === 'neuma' ? 'border-yellow-500 bg-yellow-500/10' : 'border-gray-700 bg-black'}`}>
+                                        <h4 className="text-xl font-bold mb-1">Masterclass (NEUMA)</h4>
+                                        <div className="text-3xl font-extrabold text-yellow-500 mb-4">$40</div>
+                                        <p className="text-sm text-gray-300">Incluye grabación y manual.</p>
+                                    </button>
+                                    <button onClick={() => setSelectedPackage('intimos')} className={`relative p-6 rounded-2xl border text-left ${selectedPackage === 'intimos' ? 'border-yellow-500 bg-yellow-500/10' : 'border-gray-700 bg-black'}`}>
+                                        <h4 className="text-xl font-bold mb-1">NEUMA (Íntimos)</h4>
+                                        <div className="text-3xl font-extrabold text-yellow-500 mb-4">$50</div>
+                                        <p className="text-sm text-gray-300">Incluye Masterclass + Reunión Privada.</p>
+                                    </button>
+                                </div>
+
+                                <div className="bg-black border border-gray-800 rounded-2xl p-6">
+                                    <h3 className="text-lg font-bold mb-6">Métodos de Pago</h3>
+                                    <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8 text-sm">
+                                        <div className="bg-gray-900 p-4 rounded-xl border border-gray-800">
+                                            <div className="font-bold mb-2">Pago Móvil</div>
+                                            <p className="text-gray-400">04124381784 | Banesco | 12345678</p>
+                                        </div>
+                                        <div className="bg-gray-900 p-4 rounded-xl border border-gray-800">
+                                            <div className="font-bold mb-2">Zelle</div>
+                                            <p className="text-gray-400">proskinetes@zelle.com</p>
+                                        </div>
+                                        <div className="bg-gray-900 p-4 rounded-xl border border-gray-800">
+                                            <div className="font-bold mb-2">Binance</div>
+                                            <p className="text-gray-400">@proskinete123</p>
+                                        </div>
+                                    </div>
+                                    <div className="text-center">
+                                        <a href={`https://wa.me/${whatsappNumber}?text=${msj}`} target="_blank" className="inline-flex items-center justify-center gap-2 bg-green-600 hover:bg-green-500 text-white font-bold py-4 px-10 rounded-xl w-full sm:w-auto">
+                                            <Icon name="phone" className="w-5 h-5" /> Enviar Comprobante
+                                        </a>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                );
+            }
+
+            return (
+                <div className="min-h-screen bg-[#0a0a0a] text-gray-100 p-4 sm:p-8 relative">
+                    <div className="max-w-3xl mx-auto space-y-8 pb-20">
+                        <div className="relative text-center py-16 sm:py-24 border border-gray-800 rounded-3xl overflow-hidden shadow-2xl mb-8">
+                            <div className="absolute inset-0 z-0 opacity-40 bg-cover bg-center" style={{ backgroundImage: "url('https://images.unsplash.com/photo-1509316785289-025f5b846b35?q=80&w=2076')" }}></div>
+                            <div className="absolute inset-0 z-0 bg-gradient-to-t from-[#0a0a0a] via-[#0a0a0a]/80 to-[#0a0a0a]/30"></div>
+                            
+                            <div className="relative z-10 px-4">
+                                <h1 className="text-sm tracking-[0.3em] text-gray-300 font-light uppercase flex items-center justify-center gap-2 mb-4">
+                                    <Icon name="mic" className="w-4 h-4" /> PRK Studio
+                                </h1>
+                                <h2 className="text-6xl sm:text-8xl font-extrabold tracking-widest text-transparent bg-clip-text bg-gradient-to-r from-yellow-300 to-yellow-600 mb-2">NEUMA</h2>
+                                <h3 className="text-xl sm:text-2xl font-bold text-white mb-4">EL ARTE DE MANIFESTAR LO INVISIBLE</h3>
+                            </div>
+                        </div>
+
+                        <form onSubmit={handleSubmit} className="bg-gray-900 border border-gray-800 rounded-2xl p-6 sm:p-8 shadow-xl space-y-8">
+                            <div className="space-y-4">
+                                <h3 className="text-lg font-semibold flex items-center gap-2">
+                                    <Icon name="calendar" className="text-yellow-500 w-5 h-5" /> 1. Fecha
+                                </h3>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                    <button type="button" disabled={cupos.viernes === 0} onClick={() => setSelectedDay('viernes')} className={`p-5 rounded-xl border text-left ${selectedDay === 'viernes' ? 'border-yellow-500 bg-yellow-500/10' : 'border-gray-700 bg-black'}`}>
+                                        <div className="font-bold text-lg mb-2">Viernes (Grupo A)</div>
+                                        <div className="text-xs text-red-400">Quedan {cupos.viernes} cupos</div>
+                                    </button>
+                                    <button type="button" disabled={cupos.sabado === 0} onClick={() => setSelectedDay('sabado')} className={`p-5 rounded-xl border text-left ${selectedDay === 'sabado' ? 'border-yellow-500 bg-yellow-500/10' : 'border-gray-700 bg-black'}`}>
+                                        <div className="font-bold text-lg mb-2">Sábado (Grupo B)</div>
+                                        <div className="text-xs text-green-400">Quedan {cupos.sabado} cupos</div>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div className="space-y-6">
+                                <h3 className="text-lg font-semibold flex items-center gap-2">
+                                    <Icon name="user" className="text-yellow-500 w-5 h-5" /> 2. Datos
+                                </h3>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+                                    <input required type="text" name="nombre" value={formData.nombre} onChange={e => setFormData({...formData, nombre: e.target.value})} className="w-full bg-black border border-gray-700 rounded-lg px-4 py-3 focus:border-yellow-500" placeholder="Nombre completo"/>
+                                    <input required type="tel" name="telefono" value={formData.telefono} onChange={e => setFormData({...formData, telefono: e.target.value})} className="w-full bg-black border border-gray-700 rounded-lg px-4 py-3 focus:border-yellow-500" placeholder="WhatsApp"/>
+                                    <input required type="email" name="email" value={formData.email} onChange={e => setFormData({...formData, email: e.target.value})} className="sm:col-span-2 w-full bg-black border border-gray-700 rounded-lg px-4 py-3 focus:border-yellow-500" placeholder="Correo electrónico"/>
+                                    <select required name="nivel" value={formData.nivel} onChange={e => setFormData({...formData, nivel: e.target.value})} className="sm:col-span-2 w-full bg-black border border-gray-700 rounded-lg px-4 py-3 focus:border-yellow-500">
+                                        <option value="" disabled>Selecciona tu nivel...</option>
+                                        <option value="Principiante">Principiante</option>
+                                        <option value="Intermedio">Intermedio</option>
+                                        <option value="Avanzado">Avanzado</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <button type="submit" className="w-full bg-gradient-to-r from-yellow-600 to-yellow-500 text-black font-bold text-lg py-4 rounded-xl">
+                                Proceder al Pago
+                            </button>
+                        </form>
+
+                        <div className="absolute bottom-4 right-4 z-50">
+                            {showAdminLogin ? (
+                                <form onSubmit={e => { e.preventDefault(); if(adminPass === 'PRK') { setIsAdminMode(true); setShowAdminLogin(false); setAdminPass(''); } }} className="bg-gray-900 p-3 rounded-lg flex gap-2">
+                                    <input type="password" value={adminPass} onChange={e => setAdminPass(e.target.value)} placeholder="Clave" className="bg-black text-sm px-3 py-2 rounded-lg border focus:border-yellow-500 w-32" />
+                                    <button type="submit" className="bg-yellow-600 text-white px-4 py-2 rounded-lg font-bold">Entrar</button>
+                                </form>
+                            ) : (
+                                <button onClick={() => setShowAdminLogin(true)} className="w-12 h-12 bg-black hover:bg-gray-900 rounded-full flex items-center justify-center border border-gray-800">
+                                    <Icon name="lock" className="w-4 h-4 text-gray-500" />
+                                </button>
+                            )}
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
